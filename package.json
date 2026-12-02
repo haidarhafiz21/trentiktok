@@ -1,0 +1,9 @@
+{
+  "name": "gesture-fx",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Efek kamera gestur tangan ala TikTok: hati, kembang api, lampu club, hujan, salju, jejak cahaya, kilau emas.",
+  "scripts": {
+    "start": "node serve.js"
+  }
+}

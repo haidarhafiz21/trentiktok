@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Gesture FX</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-state="wait">
+  <canvas id="stage" aria-label="Kamera dengan efek gestur tangan"></canvas>
+  <video id="camera" playsinline muted></video>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" id="statusDot" data-state="wait"></span>
+      <span class="brand-name">Gesture FX</span>
+      <span class="brand-status" id="statusText">Menyiapkan…</span>
+    </div>
+    <div class="tools">
+      <button class="tool tool-rec" id="btnRecord" type="button" title="Rekam video (R)" aria-label="Rekam video">
+        <span class="rec-dot" aria-hidden="true"></span><span class="rec-time" id="recTime"></span>
+      </button>
+      <button class="tool" id="btnShot" type="button" title="Simpan foto (S)" aria-label="Simpan foto">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.8a1.5 1.5 0 0 1 1.2-.7h3a1.5 1.5 0 0 1 1.2.7L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg>
+      </button>
+      <button class="tool" id="btnCamera" type="button" title="Pilih kamera (C)" aria-label="Pilih kamera" aria-haspopup="menu" aria-expanded="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 11A7.5 7.5 0 0 0 5.8 6.8M4.5 13a7.5 7.5 0 0 0 13.7 4.2"/><path d="M5.5 3.5v3.8h3.8M18.5 20.5v-3.8h-3.8"/></svg>
+      </button>
+      <button class="tool" id="btnMirror" type="button" title="Cermin (M)" aria-label="Cermin" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v17" stroke-dasharray="2 2.6"/><path d="M8.5 7 3.5 17h5zM15.5 7l5 10h-5z"/></svg>
+      </button>
+      <button class="tool" id="btnDebug" type="button" title="Lihat titik tangan (D)" aria-label="Lihat titik tangan" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17.5" r="1.8"/><circle cx="11.5" cy="6" r="1.8"/><circle cx="18" cy="12" r="1.8"/><path d="m6.9 15.9 3.7-8.2M12.9 7.2l3.8 3.5"/></svg>
+      </button>
+      <button class="tool" id="btnGuide" type="button" title="Panduan gestur (H)" aria-label="Panduan gestur" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.5 14.5h17M8 17h3"/></svg>
+      </button>
+      <button class="tool" id="btnFull" type="button" title="Layar penuh (F)" aria-label="Layar penuh">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="menu" id="cameraMenu" role="menu" aria-label="Pilih kamera" hidden></div>
+
+  <div class="loader" id="loader" role="status" aria-live="polite" hidden>
+    <div class="loader-row">
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="loader-text" id="loaderText">Mengunduh model AI</span>
+      <span class="loader-pct" id="loaderPct"></span>
+      <button class="link-btn" id="loaderBtn" type="button" hidden>Coba lagi</button>
+    </div>
+    <div class="bar"><span id="loaderBar"></span></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <nav class="guide" id="guide" aria-label="Daftar gestur"></nav>
+
+  <section class="gate" id="gate" aria-live="polite">
+    <div class="gate-card">
+      <div class="gate-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.2-1.8a1.5 1.5 0 0 1 1.2-.7h3a1.5 1.5 0 0 1 1.2.7L15.9 6h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg>
+      </div>
+      <h1 id="gateTitle">Menyalakan kamera</h1>
+      <p id="gateText">Klik "Izinkan" kalau browser meminta akses kamera.</p>
+      <button class="btn" id="gateBtn" type="button" hidden>Coba lagi</button>
+      <p class="gate-note">Video diproses di perangkat ini dan tidak diunggah ke mana pun.</p>
+    </div>
+  </section>
+
+  <div class="shot-flash" id="shotFlash" aria-hidden="true"></div>
+
+  <script src="src/core/util.js"></script>
+  <script src="src/core/sprites.js"></script>
+  <script src="src/vision/worker-source.js"></script>
+  <script src="src/vision/engine.js"></script>
+  <script src="src/vision/gestures.js"></script>
+  <script src="src/render/compositor.js"></script>
+  <script src="src/effects/base.js"></script>
+  <script src="src/effects/hearts.js"></script>
+  <script src="src/effects/diamonds.js"></script>
+  <script src="src/effects/fireworks.js"></script>
+  <script src="src/effects/club.js"></script>
+  <script src="src/effects/rain.js"></script>
+  <script src="src/effects/snow.js"></script>
+  <script src="src/effects/trail.js"></script>
+  <script src="src/effects/sparkle.js"></script>
+  <script src="src/ui/camera.js"></script>
+  <script src="src/ui/recorder.js"></script>
+  <script src="src/ui/hud.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
