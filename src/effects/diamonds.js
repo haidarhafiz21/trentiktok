@@ -1,8 +1,8 @@
-/* 💎 Diamond hands → faceted gems burst from your hands, tumble and glint; prism light behind you. */
+/* 💎 Diamond hands → faceted gems burst from your hands, tumble and glint. */
 (function (FX) {
   'use strict';
 
-  const { TAU, rand, damp, weighted, easeOutBack, smoothstep, rgba, Pool, PointFilter } = FX.util;
+  const { TAU, rand, damp, weighted, easeOutBack, smoothstep, Pool, PointFilter } = FX.util;
   const S = FX.sprites;
 
   const GEMS = [
@@ -13,7 +13,6 @@
     [120, 250, 225],
   ];
   const GEM_WEIGHTS = [[0, 0.32], [1, 0.28], [2, 0.16], [3, 0.14], [4, 0.1]];
-  const SPECTRUM = [[255, 80, 110], [255, 175, 70], [255, 240, 110], [110, 255, 160], [90, 200, 255], [165, 120, 255]];
 
   class DiamondEffect extends FX.Effect {
     constructor() {
@@ -24,7 +23,6 @@
       this.anchor = null;
       this.pos = null;
       this.emitAcc = 0;
-      this.t = 0;
       this.sprites = GEMS.map((c) => S.gem(c, 128));
       this.star = S.star([225, 240, 255], 96);
     }
@@ -43,7 +41,6 @@
     update(dt, env) {
       const started = this.stepIntensity(dt);
       const U = env.U;
-      this.t += dt;
       if (this.anchor) {
         if (!this.pos) this.pos = { x: this.anchor.x, y: this.anchor.y };
         this.pos.x = damp(this.pos.x, this.anchor.x, 0.05, dt);
@@ -120,47 +117,6 @@
       s.rot = rand(0, Math.PI / 4);
     }
 
-    /** A thin wedge split into rainbow bands that fade with distance. */
-    spectrum(g, x, y, ang, len, half, alpha) {
-      const n = SPECTRUM.length;
-      for (let k = 0; k < n; k++) {
-        const a0 = ang - half + (2 * half * k) / n;
-        const a1 = a0 + (2 * half) / n;
-        const am = (a0 + a1) / 2;
-        const grad = g.createLinearGradient(x, y, x + Math.cos(am) * len, y + Math.sin(am) * len);
-        grad.addColorStop(0, rgba(SPECTRUM[k], 0));
-        grad.addColorStop(0.08, rgba(SPECTRUM[k], 0.22 * alpha));
-        grad.addColorStop(1, rgba(SPECTRUM[k], 0));
-        g.fillStyle = grad;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x + Math.cos(a0) * len, y + Math.sin(a0) * len);
-        g.lineTo(x + Math.cos(a1) * len, y + Math.sin(a1) * len);
-        g.closePath();
-        g.fill();
-      }
-    }
-
-    drawBack(g, env) {
-      if (!this.pos || this.intensity < 0.01) return;
-      const { w, h, U } = env;
-      const I = this.intensity;
-      const len = Math.hypot(w, h) * 0.85;
-      g.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 5; i++) {
-        const ang = -Math.PI / 2 + (i - 2) * 0.5 + Math.sin(this.t * 0.4 + i * 1.3) * 0.08;
-        const pulse = 0.75 + 0.25 * Math.sin(this.t * 1.6 + i * 2.1);
-        this.spectrum(g, this.pos.x, this.pos.y, ang, len, 0.09, I * pulse);
-      }
-      const r = (this.anchor.size || 160 * U) * 1.6;
-      const core = g.createRadialGradient(this.pos.x, this.pos.y, 0, this.pos.x, this.pos.y, r);
-      core.addColorStop(0, `rgba(220,240,255,${0.28 * I})`);
-      core.addColorStop(1, 'rgba(220,240,255,0)');
-      g.fillStyle = core;
-      g.fillRect(this.pos.x - r, this.pos.y - r, r * 2, r * 2);
-      g.globalCompositeOperation = 'source-over';
-    }
-
     drawFront(g) {
       for (const p of this.gems.items) {
         const k = p.age / p.life;
@@ -191,15 +147,6 @@
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
-    }
-
-    grade() {
-      return {
-        bg: { mul: [190, 202, 232], desat: 0.18, lift: [170, 210, 255, 0.05] },
-        person: { mul: [246, 248, 255], desat: 0, lift: [205, 230, 255, 0.04] },
-        rim: [200, 235, 255, 0.55],
-        vignette: 0.4,
-      };
     }
   }
 

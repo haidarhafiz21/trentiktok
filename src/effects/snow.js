@@ -2,7 +2,7 @@
 (function (FX) {
   'use strict';
 
-  const { TAU, rand, makeCanvas } = FX.util;
+  const { TAU, rand } = FX.util;
   const S = FX.sprites;
 
   const LAYERS = [
@@ -22,7 +22,6 @@
       this.dot = S.softDot([255, 255, 255], 32, 0.45);
       this.bokeh = S.softDot([235, 245, 255], 64, 0.2, 0.9);
       this.crystal = S.crystal(64);
-      this.frost = makeCanvas(1, 1);
     }
 
     resize(w, h, U) {
@@ -31,25 +30,10 @@
         L.flakes = [];
         for (let i = 0; i < L.cfg.n; i++) L.flakes.push({ active: false });
       }
-      this.buildFrost(w, h);
     }
 
     get alive() {
       return this.intensity > 0 || this.active > 0;
-    }
-
-    buildFrost(w, h) {
-      const fw = 480;
-      const fh = Math.max(2, Math.round((480 * h) / w));
-      this.frost.width = fw;
-      this.frost.height = fh;
-      const g = this.frost.getContext('2d');
-      const grad = g.createRadialGradient(fw / 2, fh / 2, Math.min(fw, fh) * 0.32, fw / 2, fh / 2, Math.hypot(fw, fh) * 0.56);
-      grad.addColorStop(0, 'rgba(225,240,255,0)');
-      grad.addColorStop(0.7, 'rgba(225,240,255,0.16)');
-      grad.addColorStop(1, 'rgba(240,248,255,0.7)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, fw, fh);
     }
 
     respawn(f, cfg, env, anywhere) {
@@ -137,26 +121,17 @@
       g.globalAlpha = 1;
     }
 
-    drawFront(g, env) {
+    drawFront(g) {
       const I = this.intensity;
       const mid = this.layers[1];
       for (const f of mid.flakes) if (f.active && f.landed >= 0) this.drawFlake(g, f, mid.cfg, I);
       const near = this.layers[2];
       for (const f of near.flakes) if (f.active) this.drawFlake(g, f, near.cfg, I);
-      if (I > 0.01) {
-        g.globalAlpha = 0.5 * I;
-        g.drawImage(this.frost, 0, 0, env.w, env.h);
-      }
       g.globalAlpha = 1;
     }
 
-    grade() {
-      return {
-        bg: { mul: [188, 204, 236], desat: 0.3, lift: [200, 220, 255, 0.06] },
-        person: { mul: [232, 238, 250], desat: 0.1, lift: [210, 228, 255, 0.04] },
-        rim: [220, 236, 255, 0.28],
-        vignette: 0.12,
-      };
+    get layered() {
+      return true;
     }
   }
 

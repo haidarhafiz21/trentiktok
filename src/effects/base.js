@@ -46,6 +46,11 @@
       return this.intensity > 0;
     }
 
+    /** True for effects that draw behind you (needs the person cut-out on top). */
+    get layered() {
+      return false;
+    }
+
     update(dt) {
       this.stepIntensity(dt);
     }
@@ -53,16 +58,6 @@
     drawBack() {}
 
     drawFront() {}
-
-    /** Colour grade at full strength; the app weights it by intensity. */
-    grade() {
-      return null;
-    }
-
-    /** Scene light [r, g, b, a] at full strength, or null. */
-    light() {
-      return null;
-    }
   }
 
   FX.Effect = Effect;

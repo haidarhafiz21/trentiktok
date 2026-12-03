@@ -1,64 +1,18 @@
 /*
  * Builds each frame in layers:
- *   camera → colour grade → effects behind you → you (segmented) → rim light
- *   → scene light → effects in front → vignette.
+ *   camera → effects behind you → you (segmented, so those effects stay behind
+ *   you) → effects in front.
+ * The camera image itself is never tinted or outlined: only the effects are added.
  */
 (function (FX) {
   'use strict';
 
-  const { TAU, makeCanvas, rgba, rgb } = FX.util;
+  const { TAU, makeCanvas } = FX.util;
 
   const HAND_LINKS = [
     [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11],
     [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17],
   ];
-
-  const neutralPart = () => ({ mul: [255, 255, 255], desat: 0, lift: [0, 0, 0, 0] });
-  const neutralGrade = () => ({ bg: neutralPart(), person: neutralPart(), rim: [255, 255, 255, 0], vignette: 0, strength: 0 });
-
-  /** Blends effect grades by weight; weights above 1 in total are normalised. */
-  function mixGrades(list) {
-    const out = neutralGrade();
-    let total = 0;
-    for (const [w] of list) total += w;
-    if (total < 0.002) return out;
-    const k = total > 1 ? 1 / total : 1;
-    const base = total > 1 ? 0 : 1 - total;
-    for (const part of ['bg', 'person']) {
-      const o = out[part];
-      o.mul = [255 * base, 255 * base, 255 * base];
-      let lr = 0, lg = 0, lb = 0, la = 0;
-      for (const [w, gr] of list) {
-        const src = gr[part];
-        const f = w * k;
-        o.mul[0] += src.mul[0] * f;
-        o.mul[1] += src.mul[1] * f;
-        o.mul[2] += src.mul[2] * f;
-        o.desat += (src.desat || 0) * f;
-        if (src.lift) {
-          const a = src.lift[3] * f;
-          lr += src.lift[0] * a;
-          lg += src.lift[1] * a;
-          lb += src.lift[2] * a;
-          la += a;
-        }
-      }
-      o.lift = la > 0 ? [lr / la, lg / la, lb / la, la] : [0, 0, 0, 0];
-    }
-    let rr = 0, rg = 0, rb = 0, ra = 0;
-    for (const [w, gr] of list) {
-      const f = w * k;
-      const a = gr.rim[3] * f;
-      rr += gr.rim[0] * a;
-      rg += gr.rim[1] * a;
-      rb += gr.rim[2] * a;
-      ra += a;
-      out.vignette += (gr.vignette || 0) * f;
-    }
-    out.rim = ra > 0 ? [rr / ra, rg / ra, rb / ra, ra] : [255, 255, 255, 0];
-    out.strength = Math.min(1, total);
-    return out;
-  }
 
   class Compositor {
     constructor(canvas, mask) {
@@ -67,10 +21,6 @@
       this.mask = mask;
       this.person = makeCanvas(1, 1);
       this.pctx = this.person.getContext('2d');
-      this.rim = makeCanvas(1, 1);
-      this.rctx = this.rim.getContext('2d');
-      this.vignette = makeCanvas(1, 1);
-      this.canFilter = typeof this.ctx.filter === 'string';
       this.w = 0;
       this.h = 0;
       this.U = 1;
@@ -93,10 +43,7 @@
       if (w === this.w && h === this.h) return false;
       this.w = this.canvas.width = this.person.width = w;
       this.h = this.canvas.height = this.person.height = h;
-      this.rim.width = Math.max(2, Math.round(w * 0.34));
-      this.rim.height = Math.max(2, Math.round(h * 0.34));
       this.U = Math.min(w, h) / 900;
-      this.buildVignette();
       this.layout();
       return true;
     }
@@ -133,10 +80,10 @@
       return this.mask.sample(u, (sy - this.oy) / (this.fh * this.s));
     }
 
-    frameTransform(g, k = 1, dx = 0, dy = 0) {
-      const s = this.s * k;
-      if (this.mirror) g.setTransform(-s, 0, 0, s, (this.ox + this.fw * this.s) * k + dx, this.oy * k + dy);
-      else g.setTransform(s, 0, 0, s, this.ox * k + dx, this.oy * k + dy);
+    frameTransform(g) {
+      const s = this.s;
+      if (this.mirror) g.setTransform(-s, 0, 0, s, this.ox + this.fw * s, this.oy);
+      else g.setTransform(s, 0, 0, s, this.ox, this.oy);
     }
 
     drawFrame(g) {
@@ -149,138 +96,50 @@
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
 
-    drawMask(g, k = 1, dx = 0, dy = 0) {
-      this.frameTransform(g, k, dx, dy);
-      g.drawImage(this.mask.canvas, 0, 0, this.fw, this.fh);
-      g.setTransform(1, 0, 0, 1, 0, 0);
-    }
-
-    applyGrade(g, part) {
-      const { w, h } = this;
-      if (part.desat > 0.004) {
-        g.globalCompositeOperation = 'saturation';
-        g.fillStyle = `rgba(128,128,128,${Math.min(1, part.desat)})`;
-        g.fillRect(0, 0, w, h);
-      }
-      const m = part.mul;
-      if (m[0] < 254.5 || m[1] < 254.5 || m[2] < 254.5) {
-        g.globalCompositeOperation = 'multiply';
-        g.fillStyle = rgb(m);
-        g.fillRect(0, 0, w, h);
-      }
-      const l = part.lift;
-      if (l && l[3] > 0.004) {
-        g.globalCompositeOperation = 'screen';
-        g.fillStyle = rgba(l, Math.min(1, l[3]));
-        g.fillRect(0, 0, w, h);
-      }
-      g.globalCompositeOperation = 'source-over';
-    }
-
-    renderPerson(part) {
+    /** You, cut out of the current frame, to cover effects that sit behind you. */
+    renderPerson() {
       const p = this.pctx;
       p.globalAlpha = 1;
       p.globalCompositeOperation = 'source-over';
       this.drawFrame(p);
-      this.applyGrade(p, part);
       p.globalCompositeOperation = 'destination-in';
-      this.drawMask(p);
+      this.frameTransform(p);
+      p.drawImage(this.mask.canvas, 0, 0, this.fw, this.fh);
+      p.setTransform(1, 0, 0, 1, 0, 0);
       p.globalCompositeOperation = 'source-over';
     }
 
-    /** Thin glowing outline around the person (dilated mask minus mask). */
-    drawRim(g, color) {
-      const r = this.rctx;
-      const rw = this.rim.width;
-      const rh = this.rim.height;
-      const k = rw / this.w;
-      r.globalAlpha = 1;
-      r.globalCompositeOperation = 'source-over';
-      r.clearRect(0, 0, rw, rh);
-      const rad = Math.max(1, 3.2 * this.U * k);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TAU;
-        this.drawMask(r, k, Math.cos(a) * rad, Math.sin(a) * rad);
-      }
-      r.globalCompositeOperation = 'destination-out';
-      this.drawMask(r, k);
-      r.globalCompositeOperation = 'source-in';
-      r.fillStyle = rgb(color);
-      r.fillRect(0, 0, rw, rh);
-      r.globalCompositeOperation = 'source-over';
-
-      g.globalCompositeOperation = 'lighter';
-      if (this.canFilter) {
-        g.filter = `blur(${Math.max(2, Math.round(10 * this.U))}px)`;
-        g.globalAlpha = Math.min(1, color[3] * 0.75);
-        g.drawImage(this.rim, 0, 0, this.w, this.h);
-        g.filter = 'none';
-      }
-      g.globalAlpha = Math.min(1, color[3] * 0.8);
-      g.drawImage(this.rim, 0, 0, this.w, this.h);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'source-over';
-    }
-
-    buildVignette() {
-      const vw = 512;
-      const vh = Math.max(2, Math.round((512 * this.h) / this.w));
-      this.vignette.width = vw;
-      this.vignette.height = vh;
-      const g = this.vignette.getContext('2d');
-      const grad = g.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.3, vw / 2, vh / 2, Math.hypot(vw, vh) * 0.56);
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.8)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, vw, vh);
-    }
-
-    /**
-     * view = { effects: Effect[] (visible only), grade, light: [r,g,b,a] | null, env }
-     */
+    /** view = { effects: Effect[] (visible only), env } */
     render(view) {
       const g = this.ctx;
-      const { w, h } = this;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
       if (!this.frame || !this.fw) {
         g.fillStyle = '#07070b';
-        g.fillRect(0, 0, w, h);
+        g.fillRect(0, 0, this.w, this.h);
         return;
       }
       this.drawFrame(g);
 
-      const { effects, grade, light, env } = view;
+      const { effects, env } = view;
       if (!effects.length) return;
-
-      const graded = grade.strength > 0.002;
-      if (graded) this.applyGrade(g, grade.bg);
-      for (const fx of effects) {
-        g.save();
-        fx.drawBack(g, env);
-        g.restore();
-      }
-      if (this.mask.valid) {
-        this.renderPerson(graded ? grade.person : neutralPart());
-        g.drawImage(this.person, 0, 0);
-        if (grade.rim[3] > 0.01) this.drawRim(g, grade.rim);
-      }
-      if (light && light[3] > 0.003) {
-        g.globalCompositeOperation = 'screen';
-        g.fillStyle = rgba(light, Math.min(0.85, light[3]));
-        g.fillRect(0, 0, w, h);
-        g.globalCompositeOperation = 'source-over';
+      const layered = effects.some((fx) => fx.layered);
+      if (layered) {
+        for (const fx of effects) {
+          g.save();
+          fx.drawBack(g, env);
+          g.restore();
+        }
+        if (this.mask.valid) {
+          this.renderPerson();
+          g.drawImage(this.person, 0, 0);
+        }
       }
       for (const fx of effects) {
         g.save();
         fx.drawFront(g, env);
         g.restore();
-      }
-      if (graded && grade.vignette > 0.01) {
-        g.globalAlpha = Math.min(1, grade.vignette);
-        g.drawImage(this.vignette, 0, 0, w, h);
-        g.globalAlpha = 1;
       }
     }
 
@@ -334,7 +193,7 @@
       const lh = fs * 1.45;
       const width = Math.max(...lines.map((l) => g.measureText(l).width)) + 24 * U;
       const x = 16 * U;
-      const y = this.h - lines.length * lh - 150 * U;
+      const y = this.h - lines.length * lh - 110 * U;
       g.fillStyle = 'rgba(10,10,16,0.66)';
       g.fillRect(x, y, width, lines.length * lh + 16 * U);
       g.fillStyle = '#dff6ff';
@@ -344,5 +203,4 @@
   }
 
   FX.Compositor = Compositor;
-  FX.mixGrades = mixGrades;
 })(window.FX = window.FX || {});

@@ -110,7 +110,7 @@
 
       for (let i = 0; i < 2; i++) {
         const ang = Math.PI / 2 + Math.sin(t * 0.55 + i * 2.1) * 0.45;
-        this.cone(g, (i ? 0.72 : 0.28) * w, -0.05 * h, ang, 1.25 * h, 0.2, i ? c2 : c1, I * (0.4 + 0.3 * this.env));
+        this.cone(g, (i ? 0.72 : 0.28) * w, -0.05 * h, ang, 1.25 * h, 0.2, i ? c2 : c1, I * (0.3 + 0.2 * this.env));
       }
 
       const len = Math.hypot(w, h) * 1.1;
@@ -159,20 +159,8 @@
       g.globalCompositeOperation = 'source-over';
     }
 
-    grade() {
-      const [c1, c2] = this.palette;
-      const rim = mixColor(c1, WHITE, 0.35);
-      return {
-        bg: { mul: [80, 44, 114], desat: 0.3, lift: [c1[0], c1[1], c1[2], 0.04 + 0.05 * this.env] },
-        person: { mul: [198, 162, 222], desat: 0.12, lift: [c2[0], c2[1], c2[2], 0.03 * this.env] },
-        rim: [rim[0], rim[1], rim[2], 0.95],
-        vignette: 0.5,
-      };
-    }
-
-    light() {
-      const c = this.palette[0];
-      return [c[0], c[1], c[2], 0.05 * this.env];
+    get layered() {
+      return true;
     }
   }
 

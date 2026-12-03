@@ -2,7 +2,7 @@
 (function (FX) {
   'use strict';
 
-  const { TAU, rand, pick, weighted, damp, Pool, makeCanvas, rgb, rgba, mixColor } = FX.util;
+  const { TAU, rand, pick, weighted, Pool, makeCanvas, rgb, rgba } = FX.util;
   const S = FX.sprites;
 
   const COLORS = [
@@ -28,8 +28,6 @@
       this.flashes = new Pool(12);
       this.splits = [];
       this.nextLaunch = 0;
-      this.lightLevel = 0;
-      this.lightColor = COLORS[0];
       this.idle = 99;
       this.cleared = true;
       this.trail = null;
@@ -112,7 +110,6 @@
       for (let i = 0; i < splits.length; i += 3) this.crackle(splits[i], splits[i + 1], splits[i + 2], U);
 
       this.flashes.retain((f) => (f.age += dt) < 0.5);
-      this.lightLevel = damp(this.lightLevel, 0, 0.22, dt);
       if (this.sparks.size || this.rockets.size) this.idle = 0;
       else this.idle += dt;
     }
@@ -204,10 +201,8 @@
         f.y = y;
         f.age = 0;
         f.c = COLORS[c1];
-        f.r = speed * 0.9;
+        f.r = 70 * U; // small bloom at the burst, not a wash over the room
       }
-      this.lightLevel = Math.min(1.4, this.lightLevel + 0.9);
-      this.lightColor = COLORS[c1];
     }
 
     crackle(x, y, c, U) {
@@ -297,7 +292,7 @@
       const fade = Math.max(0.35, this.intensity);
       for (const f of this.flashes.items) {
         const k = f.age / 0.5;
-        const a = (1 - k) * (1 - k) * 0.5 * fade;
+        const a = (1 - k) * (1 - k) * 0.35 * fade;
         const r = f.r * (0.8 + 0.5 * k);
         const grad = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
         grad.addColorStop(0, rgba(f.c, a));
@@ -305,7 +300,10 @@
         g.fillStyle = grad;
         g.fillRect(f.x - r, f.y - r, r * 2, r * 2);
       }
+      // Normal blending keeps the sparks visible on bright walls too.
+      g.globalCompositeOperation = 'source-over';
       g.drawImage(this.trail, 0, 0);
+      g.globalCompositeOperation = 'lighter';
       for (const p of this.sparks.items) {
         if (p.ai < 0 || p.age > p.life * 0.85) continue;
         const s = 9 * U * p.size;
@@ -321,20 +319,8 @@
       g.globalCompositeOperation = 'source-over';
     }
 
-    grade() {
-      const rim = mixColor([255, 236, 210], this.lightColor, Math.min(0.5, this.lightLevel * 0.4));
-      return {
-        bg: { mul: [74, 80, 110], desat: 0.25, lift: null },
-        person: { mul: [160, 160, 176], desat: 0.08, lift: null },
-        rim: [rim[0], rim[1], rim[2], 0.6 + 0.3 * Math.min(1, this.lightLevel)],
-        vignette: 0.55,
-      };
-    }
-
-    light() {
-      if (this.lightLevel < 0.01) return null;
-      const c = this.lightColor;
-      return [c[0], c[1], c[2], 0.11 * this.lightLevel];
+    get layered() {
+      return true;
     }
   }
 

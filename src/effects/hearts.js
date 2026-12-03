@@ -24,9 +24,7 @@
       this.emitAcc = 0;
       this.clock = 0;
       this.lastBeat = -1;
-      this.pulse = 0;
       this.sprites = KINDS.map((k) => S.heart(k.top, k.bottom, k.glow, 128));
-      this.bokeh = KINDS.map((k) => S.heartBokeh(k.bottom, 96, 16));
     }
 
     get alive() {
@@ -41,9 +39,7 @@
     }
 
     update(dt, env) {
-      const started = this.stepIntensity(dt);
-      const U = env.U;
-      if (started) {
+      if (this.stepIntensity(dt)) {
         this.clock = 0;
         this.lastBeat = -1;
       }
@@ -53,19 +49,15 @@
         this.pos.y = damp(this.pos.y, this.anchor.y, 0.05, dt);
       }
 
+      // Steady stream plus a small burst on every heartbeat.
       this.clock += dt;
-      const phase = this.clock % BEAT;
-      const lub = Math.exp(-phase / 0.07);
-      const dub = phase > 0.2 ? Math.exp(-(phase - 0.2) / 0.07) : 0;
-      this.pulse = Math.max(lub, dub * 0.7);
       const beat = Math.floor(this.clock / BEAT);
-
       if (this.on && this.pos && this.intensity > 0.05) {
         this.emitAcc += 9 * this.intensity * env.q * dt;
         if (beat !== this.lastBeat) this.emitAcc += 2;
         while (this.emitAcc >= 1) {
           this.emitAcc -= 1;
-          this.spawn(U);
+          this.spawn(env.U);
         }
       } else {
         this.emitAcc = 0;
@@ -87,22 +79,14 @@
       const p = this.parts.spawn();
       if (!p) return;
       const spread = this.anchor.size || 140 * U;
-      const back = Math.random() < 0.22;
       const ang = -Math.PI / 2 + rand(-0.85, 0.85);
-      const speed = rand(150, 290) * U * (back ? 0.6 : 1);
-      p.back = back;
-      if (back) {
-        // Depth hearts rise beside you, where they are not hidden by your body.
-        p.x = this.pos.x + (Math.random() < 0.5 ? -1 : 1) * rand(0.16, 0.42) * this.w;
-        p.y = this.pos.y + rand(-0.05, 0.25) * this.h;
-      } else {
-        p.x = this.pos.x + rand(-0.3, 0.3) * spread;
-        p.y = this.pos.y + rand(-0.2, 0.25) * spread;
-      }
+      const speed = rand(150, 290) * U;
+      p.x = this.pos.x + rand(-0.3, 0.3) * spread;
+      p.y = this.pos.y + rand(-0.2, 0.25) * spread;
       p.vx = Math.cos(ang) * speed;
       p.vy = Math.sin(ang) * speed;
       p.buoy = -rand(25, 70) * U;
-      p.size = rand(34, 80) * U * (back ? 1.4 : 1);
+      p.size = rand(34, 80) * U;
       p.age = 0;
       p.life = rand(2.8, 4.2);
       p.kind = weighted(KIND_WEIGHTS);
@@ -113,50 +97,24 @@
       p.spin = rand(-0.35, 0.35);
     }
 
-    drawHeart(g, p) {
-      const t = p.age;
-      const k = t / p.life;
-      const pop = t < 0.45 ? easeOutBack(t / 0.45) : 1;
-      const scale = Math.max(0, pop) * (1 + 0.12 * k);
-      const alpha = Math.min(1, t / 0.1) * (1 - smoothstep(0.6, 1, k));
-      if (alpha <= 0.01 || scale <= 0.01) return;
-      const swing = Math.sin(p.swayP + t * p.swayW);
-      const r = p.rot + swing * 0.2 + p.spin * t;
-      const spr = p.back ? this.bokeh[p.kind] : this.sprites[p.kind];
-      const s = p.size * scale * spr.scale;
-      const c = Math.cos(r);
-      const sn = Math.sin(r);
-      g.globalAlpha = alpha * (p.back ? 0.5 : 1);
-      g.setTransform(c, sn, -sn, c, p.x + swing * p.swayA, p.y);
-      g.drawImage(spr.canvas, -s / 2, -s / 2, s, s);
-    }
-
-    drawBack(g) {
-      for (const p of this.parts.items) if (p.back) this.drawHeart(g, p);
-    }
-
-    drawFront(g, env) {
-      if (this.pos && this.intensity > 0.01) {
-        const r = (this.anchor.size || 150 * env.U) * 1.3;
-        const a = this.intensity * (0.14 + 0.2 * this.pulse);
-        const grad = g.createRadialGradient(this.pos.x, this.pos.y, 0, this.pos.x, this.pos.y, r);
-        grad.addColorStop(0, `rgba(255,86,140,${a})`);
-        grad.addColorStop(1, 'rgba(255,86,140,0)');
-        g.globalCompositeOperation = 'lighter';
-        g.fillStyle = grad;
-        g.fillRect(this.pos.x - r, this.pos.y - r, r * 2, r * 2);
-        g.globalCompositeOperation = 'source-over';
+    drawFront(g) {
+      for (const p of this.parts.items) {
+        const t = p.age;
+        const k = t / p.life;
+        const pop = t < 0.45 ? easeOutBack(t / 0.45) : 1;
+        const scale = Math.max(0, pop) * (1 + 0.12 * k);
+        const alpha = Math.min(1, t / 0.1) * (1 - smoothstep(0.6, 1, k));
+        if (alpha <= 0.01 || scale <= 0.01) continue;
+        const swing = Math.sin(p.swayP + t * p.swayW);
+        const r = p.rot + swing * 0.2 + p.spin * t;
+        const spr = this.sprites[p.kind];
+        const s = p.size * scale * spr.scale;
+        const c = Math.cos(r);
+        const sn = Math.sin(r);
+        g.globalAlpha = alpha;
+        g.setTransform(c, sn, -sn, c, p.x + swing * p.swayA, p.y);
+        g.drawImage(spr.canvas, -s / 2, -s / 2, s, s);
       }
-      for (const p of this.parts.items) if (!p.back) this.drawHeart(g, p);
-    }
-
-    grade() {
-      return {
-        bg: { mul: [236, 204, 218], desat: 0.06, lift: [255, 90, 150, 0.05] },
-        person: { mul: [255, 238, 244], desat: 0, lift: [255, 120, 170, 0.03] },
-        rim: [255, 110, 160, 0.5],
-        vignette: 0.25,
-      };
     }
   }
 

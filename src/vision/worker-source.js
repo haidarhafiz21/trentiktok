@@ -10,11 +10,26 @@
   function visionWorker() {
     let task = null;
     let role = '';
+    let configuring = null; // pending setOptions(); frames wait for it
 
     const errorText = (err) => String((err && err.message) || err);
 
     self.onmessage = async (event) => {
       const msg = event.data;
+
+      if (msg.type === 'config') {
+        if (!task) return;
+        const previous = configuring;
+        configuring = (async () => {
+          if (previous) await previous;
+          try {
+            await task.setOptions(msg.options);
+          } catch (err) {
+            // Keep running with the old options.
+          }
+        })();
+        return;
+      }
 
       if (msg.type === 'init') {
         try {
@@ -50,6 +65,7 @@
       if (msg.type === 'frame') {
         const bitmap = msg.bitmap;
         try {
+          if (configuring) await configuring;
           const t0 = performance.now();
           if (role === 'gesture') {
             const r = task.recognizeForVideo(bitmap, msg.ts);

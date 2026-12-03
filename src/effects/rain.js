@@ -1,4 +1,4 @@
-/* 👎 Thumbs down → rain: three depth layers, splashes, drops bouncing off you, soft lightning. */
+/* 👎 Thumbs down → rain: three depth layers, splashes, drops bouncing off you. */
 (function (FX) {
   'use strict';
 
@@ -21,10 +21,6 @@
       this.dirX = 0;
       this.dirY = 1;
       this.active = 0;
-      this.flash = 0;
-      this.flashT = 99;
-      this.nextStrike = 99;
-      this.reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }
 
     resize(w, h, U) {
@@ -54,10 +50,7 @@
     }
 
     update(dt, env) {
-      if (this.stepIntensity(dt)) {
-        this.sinceOn = 0;
-        this.nextStrike = rand(1.4, 2.4);
-      }
+      if (this.stepIntensity(dt)) this.sinceOn = 0;
       this.sinceOn += dt;
       this.t += dt;
       const U = env.U;
@@ -105,17 +98,6 @@
         p.y += p.vy * dt;
         return true;
       });
-
-      this.flashT += dt;
-      if (this.on && !this.reducedMotion) {
-        this.nextStrike -= dt;
-        if (this.nextStrike <= 0) {
-          this.flashT = 0;
-          this.nextStrike = rand(6, 12);
-        }
-      }
-      const ft = this.flashT;
-      this.flash = ft < 0.06 ? 1 : ft < 0.13 ? 0.15 : ft < 0.2 ? 0.75 : 0.75 * Math.exp(-(ft - 0.2) / 0.16);
     }
 
     splash(x, y, U, ground) {
@@ -166,14 +148,8 @@
     }
 
     drawBack(g, env) {
-      const { w, h, U } = env;
+      const U = env.U;
       const I = this.intensity;
-      const sky = g.createLinearGradient(0, 0, 0, h * 0.55);
-      sky.addColorStop(0, `rgba(6,10,20,${0.5 * I})`);
-      sky.addColorStop(1, 'rgba(6,10,20,0)');
-      g.fillStyle = sky;
-      g.fillRect(0, 0, w, h * 0.55);
-
       g.lineCap = 'round';
       this.drawLayer(g, this.layers[0], U, I);
       this.drawLayer(g, this.layers[1], U, I);
@@ -209,17 +185,8 @@
       g.fill();
     }
 
-    grade() {
-      return {
-        bg: { mul: [116, 128, 150], desat: 0.55, lift: [120, 150, 200, 0.04] },
-        person: { mul: [182, 190, 204], desat: 0.32, lift: null },
-        rim: [170, 200, 255, 0.18],
-        vignette: 0.5,
-      };
-    }
-
-    light() {
-      return this.flash > 0.01 ? [205, 220, 255, 0.42 * this.flash] : null;
+    get layered() {
+      return true;
     }
   }
 

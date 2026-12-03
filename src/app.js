@@ -59,6 +59,7 @@
       this.visionReady = false;
       this.visionGen = 0;
       this.fedGen = -1;
+      this.oneHand = false;
 
       this.q = 1;
       this.frameMs = 16.7;
@@ -293,6 +294,15 @@
 
     updateEffects(dt, t) {
       const c = this.compositor;
+      // Writing with one finger: track one hand only, which doubles the points per second.
+      // Only switch when the pointing hand is the only hand in view, so MediaPipe
+      // cannot lock onto the other hand.
+      if (this.visionReady) {
+        const hands = this.tracker.hands;
+        if (this.tracker.current !== 'point') this.oneHand = false;
+        else if (!this.oneHand && hands.length === 1 && hands[0].gesture === 'point') this.oneHand = true;
+        this.vision.setHands(this.oneHand ? 1 : 2);
+      }
       const fresh = this.visionGen !== this.fedGen;
       this.fedGen = this.visionGen;
       const sizeScale = c.fh * c.s;
@@ -330,30 +340,8 @@
     }
 
     draw() {
-      const visible = [];
-      const grades = [];
-      let lr = 0, lg = 0, lb = 0, la = 0;
-      for (const { fx } of this.effects) {
-        if (!fx.alive) continue;
-        visible.push(fx);
-        if (fx.intensity <= 0) continue;
-        const gr = fx.grade();
-        if (gr) grades.push([fx.intensity, gr]);
-        const L = fx.light();
-        if (L) {
-          const a = L[3] * fx.intensity;
-          lr += L[0] * a;
-          lg += L[1] * a;
-          lb += L[2] * a;
-          la += a;
-        }
-      }
-      this.compositor.render({
-        effects: visible,
-        grade: FX.mixGrades(grades),
-        light: la > 0 ? [lr / la, lg / la, lb / la, la] : null,
-        env: this.env,
-      });
+      const visible = this.effects.filter((e) => e.fx.alive).map((e) => e.fx);
+      this.compositor.render({ effects: visible, env: this.env });
 
       if (this.debug) this.drawDebug();
       this.hud.setChips((id) => this.byId.get(id).on, (id) => this.pinned.has(id));

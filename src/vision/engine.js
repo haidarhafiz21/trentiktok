@@ -252,6 +252,11 @@
       this.worker.postMessage({ type: 'frame', id, ts, bitmap }, [bitmap]);
     }
 
+    /** Changes task options; the worker finishes it before the next frame. */
+    configure(options) {
+      if (this.ready) this.worker.postMessage({ type: 'config', options });
+    }
+
     kill(reason) {
       if (this.dead) return;
       console.warn(`[${this.role}] worker dihentikan:`, reason);
@@ -287,6 +292,7 @@
       this.gestureMs = 0;
       this.segMs = 0;
       this.captureFails = 0;
+      this.hands = GESTURE_OPTIONS.numHands;
       this.onGestures = null;
       this.onDisplay = null;
       this.onFatal = null;
@@ -320,6 +326,12 @@
 
     get delegates() {
       return { gesture: this.ges.delegate, segmenter: this.segmentation ? this.seg.delegate : 'mati' };
+    }
+
+    setHands(n) {
+      if (n === this.hands) return;
+      this.hands = n;
+      this.ges.configure({ numHands: n });
     }
 
     nextTs() {
@@ -471,6 +483,8 @@
       this.sctx = this.segCanvas.getContext('2d');
       this.video = null;
       this.queued = false;
+      this.hands = GESTURE_OPTIONS.numHands;
+      this.configuring = false;
       this.ts = 0;
       this.errors = 0;
       this.segErrors = 0;
@@ -545,9 +559,20 @@
       return { gesture: this.taskDelegates.gesture, segmenter: this.segmenter ? this.taskDelegates.segmenter : 'mati' };
     }
 
+    setHands(n) {
+      if (n === this.hands || !this.gesture) return;
+      this.hands = n;
+      this.configuring = true;
+      Promise.resolve(this.gesture.setOptions({ numHands: n }))
+        .catch(() => {})
+        .finally(() => {
+          this.configuring = false;
+        });
+    }
+
     frame(video) {
       this.video = video;
-      if (this.queued) return;
+      if (this.queued || this.configuring) return;
       this.queued = true;
       // Run inference right after the current frame is painted, not inside it.
       this.channel.port2.postMessage(0);
@@ -556,7 +581,7 @@
     process() {
       this.queued = false;
       const v = this.video;
-      if (!v || !this.gesture) return;
+      if (!v || !this.gesture || this.configuring) return;
       const vw = v.videoWidth;
       const vh = v.videoHeight;
       if (!vw || !vh || v.readyState < 2) return;
@@ -787,6 +812,14 @@
 
     frame(video) {
       if (this.pipeline) this.pipeline.frame(video);
+    }
+
+    /**
+     * Hands to look for. While writing with one finger, 1 is ~2x faster (MediaPipe
+     * stops searching every frame for a second hand), so the line gets more points.
+     */
+    setHands(n) {
+      if (this.pipeline) this.pipeline.setHands(n);
     }
 
     reset() {

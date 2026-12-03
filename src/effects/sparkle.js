@@ -131,13 +131,8 @@
       g.globalCompositeOperation = 'source-over';
     }
 
-    grade() {
-      return {
-        bg: { mul: [228, 206, 170], desat: 0.08, lift: [255, 200, 120, 0.06] },
-        person: { mul: [255, 242, 224], desat: 0, lift: [255, 210, 140, 0.05] },
-        rim: [255, 214, 140, 0.55],
-        vignette: 0.3,
-      };
+    get layered() {
+      return true;
     }
   }
 
