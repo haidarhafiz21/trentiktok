@@ -2,6 +2,9 @@
 
 Efek kamera ala TikTok yang muncul dari gestur tangan. Semua berjalan di browser, video tidak diunggah ke mana pun.
 
+**Coba langsung, tanpa install:** https://haidarhafiz21.github.io/trentiktok/
+Buka di Chrome atau Edge (laptop maupun HP), izinkan kamera, lalu mainkan gesturnya.
+
 | Gestur | Efek |
 | --- | --- |
 | 🫶 Love (dua tangan membentuk hati, jari melengkung) | Hati melayang keluar dari tangan, berdetak |
