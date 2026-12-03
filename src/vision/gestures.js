@@ -19,7 +19,8 @@
   // Seconds a gesture must be held before its effect starts. Shapes that hands pass
   // through on the way to other gestures (pointing, OK) need a longer hold.
   const HOLD = { heart: 0.2, diamond: 0.25, thumbUp: 0.25, thumbDown: 0.25, rock: 0.25, peace: 0.3, ok: 0.35, point: 0.4 };
-  const PRIORITY = ['heart', 'diamond', 'thumbUp', 'thumbDown', 'rock', 'peace', 'ok', 'point'];
+  // When two gestures are confirmed at once (one per hand), the more reliable one wins.
+  const PRIORITY = ['thumbUp', 'thumbDown', 'rock', 'peace', 'heart', 'diamond', 'ok', 'point'];
   const GESTURES = PRIORITY;
   const MIN_ON = 3; // an effect, once started, runs at least this long (s)
   const LINGER = 2; // ...and keeps running this long after the hands relax (s)
@@ -72,6 +73,9 @@
       below: (Y(4) - maxY) / size,
       thumbSpread: dist3(W[4], W[5]) / palm,
       pinch: dist3(W[4], W[8]) / palm,
+      // Thumb tip ↔ index tip on screen. MediaPipe's depth for touching tips is
+      // unreliable, the 2D distance is not.
+      tipDist: Math.hypot(X(4) - X(8), Y(4) - Y(8)) / size,
       tipGapX: (X(4) - X(8)) / size,
       tipGapY: (Y(4) - Y(8)) / size,
       // > 0 when the index tip is higher than its middle knuckle (straight finger
@@ -106,17 +110,37 @@
     if (h.tipAbovePip > 0.15 && I.bend < 110 && h.indexDirY < -0.2 && h.thumbDirY > 0.15 && h.thumbSpread > 0.8) {
       return h.tipGapY > 0.45 && h.tipGapY < 2.2;
     }
-    return h.indexDirY > 0.25 && h.tipGapY < -0.6 && h.f.middle.reach > 0.95;
+    // Inverted: thumb on top pointing inward. A thumb pointing straight up is a thumbs-up.
+    return h.indexDirY > 0.25 && h.tipGapY < -0.6 && h.f.middle.reach > 0.95 && h.thumbDirY > -0.6;
+  }
+
+  /**
+   * Thumbs up/down: fingers curled, straight-ish thumb sticking out past the fist,
+   * far from the index tip. Lenient enough for a thumb that points slightly at the
+   * camera (it looks shorter and bent) or is tilted casually to the side.
+   */
+  function thumbPose(h, sign, casual) {
+    const four = [h.f.index, h.f.middle, h.f.ring, h.f.pinky];
+    if (four.some((x) => x.extended) || h.thumbBend > 70) return false;
+    const curled = four.filter((x) => x.reach < 0.9).length;
+    const dir = sign * h.thumbDirY; // > 0 when the thumb points the requested way
+    const past = sign < 0 ? h.above : h.below; // how far the tip sticks out past the fist
+    if (!casual) {
+      // tipDist: a finger heart / OK keeps the thumb tip near the index tip (≤ 0.61 measured).
+      return h.tipDist > 0.65 && dir > 0.6 && ((curled >= 3 && past > 0.4) || (curled >= 2 && past > 0.9));
+    }
+    // Casual thumbs-down, thumb angled down beside the fist. Half a heart puts the
+    // thumb right under the index tip instead (|tipGapX| ≈ 0). Not used for thumbs-up:
+    // a hand gripping something looks like a tilted thumbs-up.
+    return sign > 0 && dir > 0.1 && curled >= 3 && past > 0.28 && h.thumbSpread > 0.85 &&
+      Math.abs(h.tipGapX) > 0.2 && h.tipDist > 0.5;
   }
 
   function classify(h) {
     const { index: I, middle: M, ring: R, pinky: P } = h.f;
-    const four = [I, M, R, P];
-    const fist = !four.some((x) => x.extended) && four.filter((x) => x.reach < 0.85).length >= 3;
-    const thumbStraight = h.thumbBend < 55;
 
-    if (fist && thumbStraight && h.thumbDirY < -0.6 && h.above > 0.6) return 'thumbUp';
-    if (fist && thumbStraight && h.thumbDirY > 0.6 && h.below > 0.6) return 'thumbDown';
+    if (thumbPose(h, -1, false)) return 'thumbUp';
+    if (thumbPose(h, 1, false)) return 'thumbDown';
     if (h.canned === 'Thumb_Up' && !I.extended && h.thumbDirY < -0.5 && h.above > 0.35) return 'thumbUp';
     if (h.canned === 'Thumb_Down' && !I.extended && h.thumbDirY > 0.5 && h.below > 0.35) return 'thumbDown';
 
@@ -133,9 +157,11 @@
     if (I.extended && !M.extended && !R.extended && !P.extended && M.reach < 1.0) return 'point';
 
     const open = (x) => x.bend < 80 && x.reach > 1.05;
-    if (open(M) && open(R) && open(P) && !I.extended && h.pinch < 0.5) return 'ok';
+    if (open(M) && open(R) && open(P) && !I.extended && (h.tipDist < 0.45 || h.pinch < 0.5)) return 'ok';
 
     if (isHalfHeart(h)) return 'halfHeart';
+    // Casual (tilted) thumbs-down comes last: half a heart can look like a sideways thumb.
+    if (thumbPose(h, 1, true)) return 'thumbDown';
     return 'none';
   }
 
@@ -153,6 +179,11 @@
     const apart = (Math.abs(a.lm[0].x - b.lm[0].x) * aspect) / s;
     if (thumbs > 0.6 || tips > 0.6 || apart < 0.6 || Math.abs(vert) < 0.25) return null;
     if (vert < 0) return 'diamond';
+    // A hand that is clearly half a heart or half a diamond decides; MediaPipe often
+    // estimates one of two touching hands poorly.
+    const vote = (h) => (h.gesture === 'halfDiamond' ? 1 : h.gesture === 'halfHeart' ? -1 : 0);
+    const v = vote(a) + vote(b);
+    if (v !== 0) return v > 0 ? 'diamond' : 'heart';
     return (a.tipAbovePip + b.tipAbovePip) / 2 > 0.1 ? 'diamond' : 'heart';
   }
 
@@ -251,7 +282,9 @@
           s.seen = t;
           s.anchors = found[g];
         } else {
-          s.score -= dt / (HOLD[g] * 0.6);
+          // Gentle decay: a gesture read correctly in ~half the frames still starts,
+          // one that shows up only now and then does not.
+          s.score -= dt / (HOLD[g] * 1.2);
         }
         s.score = clamp(s.score, 0, SWITCH_MARGIN);
       }
