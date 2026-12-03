@@ -141,7 +141,11 @@
 
     drawFrame(g) {
       this.frameTransform(g);
-      g.drawImage(this.frame, 0, 0, this.fw, this.fh);
+      try {
+        g.drawImage(this.frame, 0, 0, this.fw, this.fh);
+      } catch (_) {
+        // Frame released while switching camera/pipeline; the next one replaces it.
+      }
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
 

@@ -74,6 +74,7 @@
         sampleMask: (x, y) => this.compositor.sampleMask(x, y),
       };
 
+      this.wakeLock = null;
       this.loop = this.loop.bind(this);
       this.vision.onDisplay = (source, w, h) => {
         this.compositor.setFrame(source, w, h);
@@ -147,6 +148,7 @@
       this.vision.reset();
       this.newFrame = true;
       this.armFrameCallback();
+      this.keepScreenOn();
       if (!this.running) {
         this.running = true;
         requestAnimationFrame(this.loop);
@@ -156,6 +158,19 @@
       else {
         this.hud.setStatus('wait', 'Memuat AI…');
         this.maybeStartVision();
+      }
+    }
+
+    /** Phones dim and lock the screen when it isn't touched; gestures don't touch it. */
+    async keepScreenOn() {
+      if (this.wakeLock || !navigator.wakeLock || document.visibilityState !== 'visible' || !this.camera.stream) return;
+      try {
+        this.wakeLock = await navigator.wakeLock.request('screen');
+        this.wakeLock.addEventListener('release', () => {
+          this.wakeLock = null;
+        });
+      } catch (_) {
+        // Battery saver or no permission: the screen may dim, nothing else breaks.
       }
     }
 
@@ -369,6 +384,11 @@
       on('btnGuide', () => this.toggleGuide());
       on('btnFull', () => this.toggleFullscreen());
       window.addEventListener('keydown', (e) => this.onKey(e));
+      // The wake lock is dropped whenever the tab is hidden; take it again on return.
+      document.addEventListener('visibilitychange', () => this.keepScreenOn());
+      document.addEventListener('pointerdown', () => this.keepScreenOn(), { passive: true });
+      const root = document.documentElement;
+      if (!root.requestFullscreen && !root.webkitRequestFullscreen) document.getElementById('btnFull').hidden = true;
       this.hud.setGuideVisible(this.guideVisible);
       this.hud.setPressed('btnGuide', this.guideVisible);
       this.hud.setPressed('btnMirror', this.compositor.mirror);
@@ -441,8 +461,14 @@
     }
 
     toggleFullscreen() {
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+      const root = document.documentElement;
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+        return;
+      }
+      const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (enter) Promise.resolve(enter.call(root)).catch(() => {});
     }
 
     async screenshot() {

@@ -37,14 +37,15 @@ body {
   display: block;
 }
 
-/* Kept in the render tree (some browsers stop decoding display:none video). */
+/* Full size but behind the opaque canvas: mobile Safari stops updating video it
+   considers hidden (display:none, tiny or transparent). */
 #camera {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 2px;
-  height: 2px;
-  opacity: 0;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   pointer-events: none;
 }
 
@@ -670,8 +671,12 @@ button {
     display: none;
   }
 
+  .guide {
+    gap: 6px;
+  }
+
   .chip {
-    padding: 5px;
+    padding: 4px;
   }
 }
 

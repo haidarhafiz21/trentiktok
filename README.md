@@ -18,6 +18,14 @@ Buka di Chrome atau Edge (laptop maupun HP), izinkan kamera, lalu mainkan gestur
 
 Beberapa gestur boleh aktif bersamaan (misal 👍 + 👎 = kembang api saat hujan).
 
+## Di HP
+
+- Buka link di atas pakai **Chrome (Android)** atau **Safari (iPhone, iOS 17 ke atas)**, lalu izinkan kamera. Kamera depan dipilih otomatis.
+- Gestur satu tangan (👍 👎 🤘 ✌️ ☝️ 👌) bisa sambil memegang HP. Untuk 🫶 dan 💎 butuh dua tangan, jadi sandarkan HP atau pakai stand.
+- Layar dijaga tetap menyala selama kamera aktif.
+- Pertama kali buka mengunduh ±23 MB model AI, sebaiknya pakai Wi-Fi. Berikutnya lebih cepat.
+- Kecepatan tergantung HP. Kalau HP lambat, jumlah partikel dikurangi otomatis supaya tetap lancar.
+
 ## Cara menjalankan
 
 Butuh internet saat pertama kali (model AI ±23 MB dari CDN MediaPipe).

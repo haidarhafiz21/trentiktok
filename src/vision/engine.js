@@ -286,9 +286,11 @@
       this.gesAspect = 1;
       this.gestureMs = 0;
       this.segMs = 0;
+      this.captureFails = 0;
       this.onGestures = null;
       this.onDisplay = null;
       this.onFatal = null;
+      this.onFallback = null;
     }
 
     async start(assets, aspect) {
@@ -357,6 +359,14 @@
         const segBmp = s.status === 'fulfilled' ? s.value : null;
         const gesBmp = g.status === 'fulfilled' ? g.value : null;
         const live = id > this.resetId;
+        // Some (older mobile) browsers cannot snapshot video into ImageBitmaps:
+        // after repeated failures, hand over to the main-thread pipeline.
+        if (display) this.captureFails = 0;
+        else if (++this.captureFails >= 10 && this.onFallback) {
+          const fallback = this.onFallback;
+          this.onFallback = null;
+          fallback(d.reason);
+        }
 
         if (segBmp && live && this.segmentation) this.seg.send(segBmp, id, ts);
         else {
@@ -436,11 +446,12 @@
       this.pending.clear();
     }
 
-    dispose() {
+    /** keepCurrent: leave the on-screen frame open while another pipeline takes over. */
+    dispose(keepCurrent = false) {
       this.ges.terminate();
       if (this.seg) this.seg.terminate();
       this.reset();
-      if (this.current) this.current.close();
+      if (this.current && !keepCurrent) this.current.close();
       this.current = null;
     }
   }
@@ -729,17 +740,19 @@
       return this.starting;
     }
 
+    wire(p) {
+      p.onGestures = (result, aspect, t) => this.onGestures && this.onGestures(result, aspect, t);
+      p.onDisplay = (source, w, h) => this.onDisplay && this.onDisplay(source, w, h);
+      p.onFatal = (reason) => this.onFatal && this.onFatal(reason);
+    }
+
     async _start(frameAspect) {
-      const wire = (p) => {
-        p.onGestures = (result, aspect, t) => this.onGestures && this.onGestures(result, aspect, t);
-        p.onDisplay = (source, w, h) => this.onDisplay && this.onDisplay(source, w, h);
-        p.onFatal = (reason) => this.onFatal && this.onFatal(reason);
-      };
       const canUseWorkers =
         typeof Worker === 'function' && typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function';
       if (canUseWorkers) {
         const p = new WorkerPipeline(this.mask);
-        wire(p);
+        this.wire(p);
+        p.onFallback = (reason) => this.fallbackToMain(frameAspect, reason);
         try {
           await p.start(this.assets, frameAspect);
           this.pipeline = p;
@@ -750,9 +763,26 @@
         }
       }
       const p = new MainPipeline(this.mask);
-      wire(p);
+      this.wire(p);
       await p.start(this.assets, frameAspect);
       this.pipeline = p;
+    }
+
+    async fallbackToMain(frameAspect, reason) {
+      const old = this.pipeline;
+      if (!old || old.mode === 'main') return;
+      console.warn('Frame kamera tidak bisa dikirim ke worker, pindah ke thread utama:', reason);
+      this.pipeline = null;
+      old.dispose(true);
+      const p = new MainPipeline(this.mask);
+      this.wire(p);
+      try {
+        await p.start(this.assets, frameAspect);
+        this.pipeline = p;
+      } catch (err) {
+        console.error(err);
+        if (this.onFatal) this.onFatal(err && err.message);
+      }
     }
 
     frame(video) {
